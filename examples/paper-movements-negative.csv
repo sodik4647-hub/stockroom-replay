@@ -1,0 +1,3 @@
+sku,date,kind,quantity,reference,note
+NOTE-A,2027-01-05,receipt,1,NOTE-RCV-006,Поздний приход не исправляет раннюю продажу
+NOTE-A,2026-12-29,sale,1,NOTE-NEG-001,Условно неверная дата продажи до первой партии

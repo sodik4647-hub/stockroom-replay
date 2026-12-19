@@ -1,0 +1,6 @@
+sku,date,kind,quantity,reference,note
+NOTE-A,2026-12-30,receipt,12,NOTE-RCV-001,Первая партия блокнотов
+NOTE-A,2026-12-31,sale,5,NOTE-SALE-002,Продажа из партии
+WRAP-B,2026-12-31,receipt,5,WRAP-RCV-001,Упаковка для мастерской
+NOTE-A,2027-01-02,customer_return,2,NOTE-RET-003,Два целых блокнота вернулись в запас
+NOTE-A,2027-01-04,correction,-3,NOTE-COUNT-004,Три повреждённых блокнота исключены после пересчёта

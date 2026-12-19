@@ -1,0 +1,3 @@
+sku,date,kind,quantity,reference,note
+NOTE-A,2027-01-05,receipt,3,NOTE-RCV-005,Новая строка не должна сохраниться при конфликте ниже
+NOTE-A,2026-12-31,sale,4,note-sale-002,Продажа из партии

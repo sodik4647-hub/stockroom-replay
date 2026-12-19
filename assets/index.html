@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <meta name="theme-color" content="#f6f7f2">
+  <meta name="description" content="Локальный журнал склада, остатки на дату и рекомендации к пополнению.">
+  <title>Stockroom Replay · Журнал склада</title>
+  <link rel="icon" href="/assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/assets/style.css">
+  <script defer src="/assets/app.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#workspace">К рабочей области</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <div class="brand">
+        <svg width="35" height="35" viewBox="0 0 36 36" aria-hidden="true"><rect x="1" y="1" width="34" height="34" rx="8" fill="currentColor"/><path d="M9 10.5h18v15H9zM9 16.5h18M14 10.5v5.7M22 10.5v5.7M14 20.5h8" fill="none" stroke="#ebf9e3" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
+        <span>Stockroom <span>Replay</span></span>
+      </div>
+      <span class="local-chip"><span aria-hidden="true"></span>Локальный учёт</span>
+    </div>
+  </header>
+  <main class="shell" id="workspace" tabindex="-1">
+    <section class="intro" aria-labelledby="page-heading">
+      <div><p class="eyebrow">Небольшой склад</p><h1 id="page-heading">Журнал склада</h1>
+        <p class="intro-copy">Приход, расход и исправления в одной истории. Посмотрите, сколько товара было на выбранную дату и что стоит пополнить.</p></div>
+      <div class="actions intro-actions">
+        <button class="button button-secondary" id="sku-open" type="button" aria-haspopup="dialog" disabled>Добавить позицию</button>
+        <button class="button button-primary" id="event-open" type="button" aria-haspopup="dialog" disabled>Записать операцию</button>
+      </div>
+    </section>
+    <nav class="section-nav" aria-label="Разделы журнала">
+      <a href="#stock-heading">Остатки</a><a href="#trace-summary" data-open-panel="trace-panel">История позиции</a><a href="#period-summary" data-open-panel="period-panel">Отчёт за период</a><a href="#journal-heading">Журнал</a><a href="#count-summary" data-open-panel="count-panel">Пересчёт</a><a href="#import-summary">Импорт</a><a href="#files-summary">Экспорт и копии</a>
+    </nav>
+    <div class="status-row"><p class="live" id="status-bar" role="status" aria-atomic="true">Открываем склад…</p><button id="reload-state" class="button button-quiet" type="button" hidden>Обновить данные</button></div>
+    <noscript><p class="live no-js" data-state="error">Для локальной формы нужен JavaScript. Включите его и перезагрузите страницу.</p></noscript>
+
+    <section class="panel" id="stock-panel" aria-labelledby="stock-heading">
+      <header class="panel-head">
+        <div><p class="eyebrow">01 · Срез склада</p><h2 id="stock-heading" tabindex="-1">Остатки</h2>
+          <p class="panel-description">Срез включает выбранный день. Режим «По всем записям» учитывает и будущие операции.</p></div>
+      </header>
+      <div class="panel-body">
+        <form class="replay-form" id="replay-form" method="dialog" aria-label="Остатки на дату">
+          <div class="field"><div class="date-label"><label for="replay-date">Дата среза</label><span class="date-echo" id="replay-date-note"></span></div><input id="replay-date" type="date" aria-describedby="replay-date-note" required></div>
+          <div class="actions"><button class="button button-primary" id="replay-preview" type="submit" disabled>Срез на дату</button>
+            <button class="button button-quiet" id="replay-current" type="button" disabled>По всем записям</button></div>
+        </form>
+        <p id="replay-feedback" class="live" role="status" aria-atomic="true"></p>
+        <div class="snapshot-header">
+          <h3 id="replay-snapshot-title" tabindex="-1">По всем записям</h3>
+          <button id="snapshot-export" class="button button-secondary" type="button" disabled>Скачать этот срез (CSV)</button>
+        </div>
+        <dl class="metrics" aria-label="Итоги показанного среза">
+          <div><dt>Позиций</dt><dd id="count-skus">—</dd></div>
+          <div><dt>Единиц всего</dt><dd id="count-units">—</dd></div>
+          <div class="metric-advisory"><dt>К пополнению</dt><dd id="count-reorder">—</dd></div>
+        </dl>
+        <div class="stock-filter" aria-label="Фильтры остатков">
+          <div class="field"><label for="stock-search">Поиск по коду или названию</label><input id="stock-search" type="search" maxlength="240" placeholder="Например, бумага"></div>
+          <div class="field"><label for="stock-filter">Какие позиции показать</label><select id="stock-filter"><option value="">Все</option><option value="reorder">К пополнению</option><option value="zero">Только нулевые</option></select></div>
+          <p class="live" id="stock-count" role="status" aria-atomic="true"></p>
+        </div>
+        <div class="stock-table-wrap">
+          <table class="stock-table" aria-label="Остатки выбранного среза" aria-describedby="stock-advisory" role="table">
+            <caption class="visually-hidden" id="stock-caption">Остатки и подсказки выбранного среза</caption>
+            <thead role="rowgroup"><tr role="row"><th scope="col">Позиция</th><th scope="col">Остаток</th><th scope="col">Порог</th><th scope="col">Пополнение</th><th scope="col"><span class="visually-hidden">Справочник</span></th></tr></thead>
+            <tbody id="stock-list" role="rowgroup"></tbody>
+          </table>
+          <p class="empty" id="stock-empty">Позиций пока нет. Добавьте первый товар или материал.</p>
+        </div>
+        <nav class="pagination" aria-label="Страницы остатков" id="stock-pagination" hidden>
+          <button type="button" class="button button-secondary" id="stock-prev" aria-controls="stock-list" disabled>Назад</button>
+          <span id="stock-page" tabindex="-1" role="status" aria-atomic="true">1</span>
+          <button type="button" class="button button-secondary" id="stock-next" aria-controls="stock-list" disabled>Дальше</button>
+        </nav>
+        <p class="helper" id="stock-advisory">Названия и пороги берутся из текущего справочника. Подсказка показывает, сколько не хватает до порога; нулевой порог её отключает. Заказов нет.</p>
+      </div>
+    </section>
+
+    <details class="panel trace-panel" id="trace-panel">
+      <summary id="trace-summary">
+        <span class="section-summary">
+          <span class="eyebrow">02 · История позиции</span>
+          <span class="summary-title">Как менялся остаток</span>
+          <span class="panel-description">Каждая операция с количеством до и после неё</span>
+        </span>
+        <svg class="trace-chevron" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </summary>
+      <div class="panel-body">
+        <p class="helper" id="trace-help">Выберите позицию и при желании дату включительно. Если дата пуста, увидите все записи. Движения идут по дате, а в один день — по порядку записи. Просмотр не меняет журнал.</p>
+        <form class="trace-form" id="trace-form" method="dialog" aria-describedby="trace-help">
+          <div class="field"><label for="trace-sku">Позиция (SKU)</label><select id="trace-sku" required disabled><option value="">Пока нет позиций</option></select></div>
+          <div class="field"><div class="date-label"><label for="trace-date">Дата (необязательно)</label><span class="date-echo" id="trace-date-note"></span></div><input id="trace-date" type="date" aria-describedby="trace-date-note"></div>
+          <div class="actions"><button class="button button-primary" id="trace-preview" type="submit" disabled>Показать историю</button><button class="button button-quiet" id="trace-clear" type="button" disabled>Сбросить выбор</button></div>
+        </form>
+        <p class="live trace-live" id="trace-feedback" role="status" aria-atomic="true"></p>
+        <section class="trace-result" id="trace-result" aria-labelledby="trace-result-title" tabindex="-1" hidden>
+          <div class="trace-result-head">
+            <div><h3 id="trace-result-title" tabindex="-1">Движения выбранной позиции</h3><p class="helper" id="trace-count"></p></div>
+            <dl class="trace-balance"><dt>Остаток всего среза</dt><dd id="trace-balance">—</dd></dl>
+          </div>
+          <ol class="trace-list" id="trace-list" aria-label="Хронология остатка выбранной позиции" role="list"></ol>
+          <p class="empty" id="trace-empty" hidden>В этом срезе движений нет. Остаток равен нулю.</p>
+          <nav class="pagination" aria-label="Страницы истории позиции" id="trace-pagination" hidden>
+            <button class="button button-secondary" id="trace-prev" type="button" aria-controls="trace-list" disabled>Назад</button>
+            <span id="trace-page" role="status" tabindex="-1" aria-atomic="true">1</span>
+            <button class="button button-secondary" id="trace-next" type="button" aria-controls="trace-list" disabled>Дальше</button>
+          </nav>
+        </section>
+      </div>
+    </details>
+
+    <details class="panel period-panel" id="period-panel">
+      <summary id="period-summary">
+        <span class="section-summary">
+          <span class="eyebrow">03 · Отчёт за период</span>
+          <span class="summary-title">Движения за период</span>
+          <span class="panel-description">Остатки до начала и на конец, приход, расход, возвраты и корректировки</span>
+        </span>
+        <svg class="trace-chevron" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </summary>
+      <div class="panel-body">
+        <p class="helper" id="period-help">Обе даты входят в период. Остаток на начало берётся до первого дня, остаток на конец — после последнего. Отчёт не меняет журнал и не показывает источники или заметки.</p>
+        <form class="period-form" id="period-form" method="dialog" aria-describedby="period-help">
+          <div class="period-fields">
+            <div class="field"><div class="date-label"><label for="period-from">С даты</label><span class="date-echo" id="period-from-note"></span></div><input id="period-from" type="date" aria-describedby="period-from-note" required></div>
+            <div class="field"><div class="date-label"><label for="period-to">По дату</label><span class="date-echo" id="period-to-note"></span></div><input id="period-to" type="date" aria-describedby="period-to-note" required></div>
+            <div class="field"><label for="period-sku">Позиция (SKU)</label><select id="period-sku"><option value="">Все позиции</option></select></div>
+          </div>
+          <div class="actions period-actions"><button class="button button-primary" id="period-preview" type="submit" disabled>Показать отчёт</button><button class="button button-quiet" id="period-clear" type="button" disabled>Сбросить выбор</button></div>
+        </form>
+        <p class="live period-live" id="period-feedback" role="status" aria-atomic="true"></p>
+        <section class="period-result" id="period-result" aria-labelledby="period-result-title" hidden>
+          <header class="period-result-head">
+            <div><h3 id="period-result-title" tabindex="-1">Итоги движений</h3><p class="helper" id="period-scope"></p></div>
+            <button class="button button-secondary" id="period-export" type="button" aria-describedby="period-export-help" disabled>Скачать этот период (CSV)</button>
+          </header>
+          <dl class="period-totals" id="period-totals" aria-label="Суммы по выбранным позициям"></dl>
+          <p class="helper period-equation" id="period-equation">Единицы, не деньги: остаток на начало + приход − расход + возврат + увеличение − уменьшение = остаток на конец.</p>
+          <nav class="pagination period-pages" aria-label="Страницы отчёта" id="period-pagination" hidden>
+            <button class="button button-secondary" id="period-prev" type="button" aria-controls="period-list" disabled>Назад</button>
+            <span id="period-page" role="status" tabindex="-1" aria-atomic="true">1</span>
+            <button class="button button-secondary" id="period-next" type="button" aria-controls="period-list" disabled>Дальше</button>
+          </nav>
+          <div class="period-table-wrap">
+            <table class="period-table" aria-label="Движения по позициям за выбранный период" aria-describedby="period-equation" role="table">
+              <thead role="rowgroup"><tr role="row">
+                <th scope="col">Позиция</th><th scope="col">На начало</th><th scope="col">Приход</th><th scope="col">Расход</th><th scope="col">Возврат</th><th scope="col">Коррекция +</th><th scope="col">Коррекция −</th><th scope="col">На конец</th><th scope="col">Записей</th>
+              </tr></thead>
+              <tbody id="period-list" role="rowgroup"></tbody>
+            </table>
+            <p class="empty" id="period-empty" hidden>Нет позиций для этого отчёта.</p>
+          </div>
+          <p class="helper" id="period-export-help">CSV включает все позиции показанного отчёта, а не только эту страницу. Источники и заметки в файл не входят.</p>
+        </section>
+      </div>
+    </details>
+
+    <section class="panel" id="journal-panel" aria-labelledby="journal-heading">
+      <header class="panel-head">
+        <div><p class="eyebrow">04 · Движение</p><h2 id="journal-heading" tabindex="-1">Все операции</h2>
+          <p class="panel-description">Операции остаются в истории. Чтобы исправить остаток, добавьте отдельную корректировку и укажите причину.</p></div>
+        <span class="journal-total"><span id="count-events">—</span> в журнале</span>
+      </header>
+      <div class="panel-body">
+        <p id="journal-count" class="live" role="status" aria-atomic="true"></p>
+        <ol class="journal-list" id="journal-list" aria-label="Складские операции" role="list"></ol>
+        <p class="empty" id="journal-empty">Записей пока нет. Первым может быть приход или корректировка начального остатка.</p>
+        <nav class="pagination" aria-label="Страницы журнала" id="journal-pagination" hidden>
+          <button type="button" class="button button-secondary" id="journal-prev" aria-controls="journal-list" disabled>Назад</button>
+          <span id="journal-page" tabindex="-1" role="status" aria-atomic="true">1</span>
+          <button type="button" class="button button-secondary" id="journal-next" aria-controls="journal-list" disabled>Дальше</button>
+        </nav>
+      </div>
+    </section>
+
+    <details class="panel count-panel" id="count-panel">
+      <summary id="count-summary">
+        <span class="section-summary">
+          <span class="eyebrow">05 · Фактический пересчёт</span>
+          <span class="summary-title">Сверка остатков</span>
+          <span class="panel-description">Сравните ручной подсчёт с журналом, прежде чем что-либо записать</span>
+        </span>
+        <svg class="trace-chevron" width="20" height="20" viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="m5 7.5 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      </summary>
+      <div class="panel-body">
+        <p class="helper" id="count-help">Сверка берёт остаток на конец выбранного дня. Если подтвердите расхождения, в журнал добавятся отдельные корректировки. Старые записи останутся прежними.</p>
+        <form id="count-form" class="count-form" method="dialog" autocomplete="off" aria-describedby="count-help">
+          <div class="count-fields">
+            <div class="field"><div class="date-label"><label for="count-date">Дата пересчёта</label><span class="date-echo" id="count-date-note"></span></div><input id="count-date" type="date" aria-describedby="count-date-note" required></div>
+            <div class="field"><label for="count-reference">Номер или код пересчёта</label><input id="count-reference" type="text" maxlength="240" placeholder="Например, ПЕРЕСЧЁТ-07" required></div>
+            <div class="field count-reason"><label for="count-note">Причина пересчёта</label><textarea id="count-note" rows="2" maxlength="480" required aria-describedby="count-note-help" placeholder="Например, сверка после закрытия смены"></textarea><p id="count-note-help" class="helper">Причина нужна для журнала. До 240 символов.</p></div>
+          </div>
+          <div class="count-items-head"><div><h3 id="count-items-title">Что пересчитали</h3><p class="helper" id="count-items-help">Укажите целое количество, включая ноль. До 50 разных позиций.</p></div><button class="button button-secondary" id="count-add" type="button" disabled>Добавить позицию</button></div>
+          <div class="count-items" id="count-items" role="group" aria-labelledby="count-items-title" aria-describedby="count-items-help"></div>
+          <div class="actions count-action-row"><button class="button button-primary" id="count-preview" type="submit" disabled>Проверить расхождения</button><button class="button button-quiet" id="count-clear" type="button" disabled>Очистить черновик</button></div>
+        </form>
+        <p class="live count-live" id="count-feedback" role="status" aria-atomic="true"></p>
+        <section class="count-result" id="count-result" aria-labelledby="count-result-title" hidden>
+          <h3 id="count-result-title" tabindex="-1">Результат сверки</h3>
+          <p class="count-totals" id="count-totals"></p>
+          <ol class="count-list" id="count-list" aria-label="Фактические и расчётные остатки" role="list"></ol>
+          <div class="count-confirm">
+            <p class="helper" id="count-confirm-help">Запись затронет только позиции с разницей. Если расхождений нет, корректировки не нужны.</p>
+            <button class="button button-primary" id="count-commit" type="button" aria-describedby="count-confirm-help" disabled>Записать корректировки</button>
+          </div>
+        </section>
+      </div>
+    </details>
+
+    <section class="panel" id="import-panel" aria-labelledby="import-summary">
+      <header class="panel-head"><div><p class="eyebrow">06 · Загрузка записей</p><h2 id="import-summary" tabindex="-1">Импорт операций CSV</h2>
+        <p class="panel-description">Сначала проверка строк, затем отдельное подтверждение. Точные повторы пропускаются, конфликты не меняют журнал.</p></div></header>
+      <div class="panel-body">
+        <form id="import-form" method="dialog">
+          <div class="file-grid">
+            <div class="field"><label for="import-csv">Вставьте CSV</label><textarea id="import-csv" rows="4" spellcheck="false" placeholder="sku,date,kind,quantity,reference,note"></textarea></div>
+            <div class="field"><label for="import-file">Или выберите файл CSV</label><input id="import-file" type="file" accept=".csv,text/csv,text/plain" aria-describedby="import-limits import-filename">
+              <span class="helper" id="import-filename"></span><p class="helper" id="import-limits">UTF‑8 · до 500 строк и 1 МиБ. Коды позиций должны существовать на складе.</p>
+              <button id="import-sample" class="button button-quiet" type="button">Подставить пример</button>
+            </div>
+          </div>
+          <div class="actions section-actions"><button class="button button-secondary" id="import-preview" type="button" disabled>Проверить CSV</button><button class="button button-primary" id="import-commit" type="submit" disabled>Добавить проверенные записи</button><button class="button button-quiet" id="import-clear" type="button">Очистить</button></div>
+        </form>
+        <p id="import-feedback" class="live" role="status" aria-atomic="true"></p>
+        <section id="import-result" class="preview" aria-label="Проверка CSV" tabindex="-1" hidden></section>
+      </div>
+    </section>
+
+    <section class="panel" id="files-panel" aria-labelledby="files-summary">
+      <header class="panel-head"><div><p class="eyebrow">07 · Локальные файлы</p><h2 id="files-summary" tabindex="-1">Экспорт и резервная копия</h2><p class="panel-description">Файлы скачиваются на этот компьютер. Ничего не отправляется автоматически.</p></div></header>
+      <div class="panel-body">
+        <div class="file-grid">
+          <section class="file-card" aria-labelledby="csv-heading"><h3 id="csv-heading">Остатки по всем записям</h3><p class="helper">Таблица текущих остатков. Для выбранной даты используйте «Скачать этот срез» в разделе «Остатки».</p>
+            <button id="export-current" class="button button-secondary" type="button" disabled>Скачать остатки (CSV)</button></section>
+          <section class="file-card" aria-labelledby="backup-heading"><h3 id="backup-heading">Полная копия JSON</h3><p class="helper">Позиции, операции и заметки. Файл не зашифрован и не меняет рабочий журнал.</p>
+            <a id="backup-download" class="button button-secondary" href="/api/backup" download aria-disabled="true">Скачать копию JSON</a></section>
+        </div>
+        <div class="recovery-guide"><h3>Открыть копию отдельно</h3><p class="helper">Проверка копии и восстановление в новый файл выполняются в терминале. Активный журнал не заменяется.</p>
+          <a class="button button-quiet" href="/README.md" target="_blank" rel="noopener">Инструкция по файлам (новая вкладка)</a></div>
+      </div>
+    </section>
+  </main>
+
+  <dialog class="dialog" id="sku-dialog" aria-labelledby="sku-heading">
+    <form id="sku-form" method="dialog" autocomplete="off">
+      <header class="dialog-head"><div><p class="eyebrow">Справочник</p><h2 id="sku-heading">Добавить позицию</h2></div></header>
+      <div class="stack">
+        <div class="field"><label for="sku-code">Код позиции (SKU)</label><input id="sku-code" type="text" spellcheck="false" maxlength="32" aria-describedby="sku-code-help" autocomplete="off" required autofocus><p class="helper" id="sku-code-help">До 32 знаков: латинские буквы, цифры, точка, дефис или подчёркивание. Первый знак — буква или цифра. После создания код не меняется.</p></div>
+        <div class="field"><label for="sku-name">Название товара или материала</label><input id="sku-name" type="text" maxlength="240" required></div>
+        <div class="field"><label for="sku-threshold">Порог пополнения</label><input id="sku-threshold" type="number" min="0" max="1000000" step="1" value="0" inputmode="numeric" aria-describedby="sku-threshold-help" required><p class="helper" id="sku-threshold-help">Целое количество. При остатке ниже порога появится подсказка, а не заказ. Порог 0 отключает подсказку.</p></div>
+      </div>
+      <p class="live dialog-live" id="sku-feedback" role="status" aria-atomic="true"></p>
+      <div class="actions dialog-actions"><button id="sku-close" class="button button-secondary" type="button">Отмена</button><button id="sku-save" class="button button-primary" type="submit">Сохранить позицию</button></div>
+    </form>
+  </dialog>
+
+  <dialog class="dialog" id="event-dialog" aria-labelledby="event-heading">
+    <form id="event-form" method="dialog" autocomplete="off">
+      <header class="dialog-head"><div><p class="eyebrow">Новая запись</p><h2 id="event-heading">Записать операцию</h2></div></header>
+      <p class="helper">Проверьте код, дату и количество. Сохранённая операция остаётся в журнале.</p>
+      <div class="stack">
+        <div class="field"><label for="event-sku">Позиция</label><select id="event-sku" required autofocus></select></div>
+        <div class="dialog-grid">
+          <div class="field"><label for="event-kind">Тип операции</label><select id="event-kind"><option value="receipt">Приход</option><option value="sale">Расход</option><option value="customer_return">Возврат покупателя</option><option value="correction">Корректировка</option></select></div>
+          <div class="field"><div class="date-label"><label for="event-date">Дата операции</label><span class="date-echo" id="event-date-note"></span></div><input id="event-date" type="date" aria-describedby="event-date-note" required></div>
+        </div>
+        <div class="field"><label for="event-quantity">Количество, ед.</label><input id="event-quantity" type="text" inputmode="numeric" maxlength="9" aria-describedby="event-quantity-help" required><p id="event-quantity-help" class="helper">Целое количество от 1 до 100 000. Для корректировки возможен знак минус.</p></div>
+        <div class="field"><label for="event-source">Номер или код для сверки</label><input id="event-source" type="text" maxlength="240" aria-describedby="event-source-help" required><p id="event-source-help" class="helper">Уникальное обозначение для этой позиции, например номер накладной или «пересчёт-01».</p></div>
+        <div class="field"><label for="event-note">Заметка или причина</label><textarea id="event-note" rows="2" maxlength="480" aria-describedby="event-note-help"></textarea><p id="event-note-help" class="helper">До 240 символов. Для корректировки причина обязательна.</p></div>
+      </div>
+      <p class="live dialog-live" id="event-feedback" role="status" aria-atomic="true"></p>
+      <div class="actions dialog-actions"><button id="event-close" class="button button-secondary" type="button">Отмена</button><button id="event-save" class="button button-primary" type="submit">Записать операцию</button></div>
+    </form>
+  </dialog>
+
+  <footer class="shell footer"><p>Stockroom Replay · локальный журнал.</p><p>Не создаёт заказов и не меняет внешние системы.</p></footer>
+</body>
+</html>
